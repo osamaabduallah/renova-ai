@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0f0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Renova AI">
+<link rel="manifest" href="manifest.json">
+<title>Renova AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c08;
+    --surface: #111711;
+    --surface2: #182018;
+    --green: #3ddc6e;
+    --green-dim: #2a9e4f;
+    --green-glow: rgba(61,220,110,0.15);
+    --green-glow2: rgba(61,220,110,0.06);
+    --text: #e8f5e8;
+    --text-dim: #7a9e7a;
+    --border: rgba(61,220,110,0.12);
+    --radius: 24px;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* background noise texture */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events:none; z-index:0;
+  }
+
+  /* ambient glow orbs */
+  .orb {
+    position:fixed; border-radius:50%;
+    filter: blur(80px); pointer-events:none; z-index:0;
+  }
+  .orb1 { width:300px;height:300px; background:rgba(61,220,110,0.07); top:-80px;right:-60px; }
+  .orb2 { width:200px;height:200px; background:rgba(61,220,110,0.05); bottom:100px;left:-60px; }
+
+  .app {
+    position:relative; z-index:1;
+    max-width:430px; margin:0 auto;
+    min-height:100dvh;
+    display:flex; flex-direction:column;
+    padding: 0 0 32px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 56px 28px 20px;
+  }
+  .logo {
+    font-family:'Syne',sans-serif; font-weight:800; font-size:22px;
+    color: var(--green);
+    letter-spacing:-0.5px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .logo-icon {
+    width:32px;height:32px;
+    background: linear-gradient(135deg, var(--green), var(--green-dim));
+    border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:16px;
+  }
+  .badge {
+    font-size:11px; font-weight:500;
+    color:var(--green); background:var(--green-glow);
+    border:1px solid var(--border);
+    padding:4px 10px; border-radius:100px;
+    letter-spacing:0.5px;
+  }
+
+  /* ── HERO TEXT ── */
+  .hero {
+    padding: 8px 28px 28px;
+  }
+  .hero h1 {
+    font-family:'Syne',sans-serif; font-weight:800;
+    font-size:32px; line-height:1.1;
+    color:var(--text);
+    margin-bottom:8px;
+  }
+  .hero h1 span { color:var(--green); }
+  .hero p { color:var(--text-dim); font-size:14px; line-height:1.5; }
+
+  /* ── CAMERA CARD ── */
+  .camera-card {
+    margin: 0 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow:hidden;
+    position:relative;
+    flex:1; min-height:320px;
+    display:flex; flex-direction:column;
+  }
+
+  .camera-viewport {
+    flex:1; position:relative;
+    background:#000;
+    min-height:280px;
+    display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+  }
+
+  #videoEl {
+    width:100%; height:100%;
+    object-fit:cover;
+    display:none;
+  }
+  #videoEl.active { display:block; }
+
+  #previewImg {
+    width:100%; height:100%;
+    object-fit:cover;
+    display:none;
+    position:absolute; inset:0;
+  }
+  #previewImg.active { display:block; }
+
+  /* corner brackets */
+  .brackets {
+    position:absolute;inset:20px;
+    pointer-events:none; z-index:2;
+  }
+  .brackets::before,.brackets::after,
+  .brackets span::before,.brackets span::after {
+    content:''; position:absolute;
+    width:24px;height:24px;
+    border-color:var(--green);
+    border-style:solid;
+    opacity:0.6;
+  }
+  .brackets::before { top:0;left:0; border-width:2px 0 0 2px; border-radius:4px 0 0 0; }
+  .brackets::after  { top:0;right:0;border-width:2px 2px 0 0;border-radius:0 4px 0 0; }
+  .brackets span::before { bottom:0;left:0;border-width:0 0 2px 2px;border-radius:0 0 0 4px; }
+  .brackets span::after  { bottom:0;right:0;border-width:0 2px 2px 0;border-radius:0 0 4px 0; }
+
+  /* scanning animation */
+  .scan-line {
+    position:absolute; left:20px;right:20px; height:2px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+    border-radius:2px;
+    animation: scanMove 2.5s ease-in-out infinite;
+    z-index:3; opacity:0;
+    box-shadow: 0 0 12px var(--green);
+  }
+  .scanning .scan-line { opacity:1; }
+  @keyframes scanMove {
+    0%   { top:20px; }
+    50%  { top:calc(100% - 22px); }
+    100% { top:20px; }
+  }
+
+  .idle-state {
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px; z-index:1;
+    transition:opacity .3s;
+  }
+  .idle-state.hidden { opacity:0; pointer-events:none; }
+
+  .idle-icon {
+    width:72px;height:72px;
+    border-radius:50%;
+    background:var(--green-glow);
+    border:1px solid var(--border);
+    display:flex;align-items:center;justify-content:center;
+    font-size:30px;
+    animation: pulse 3s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100%{transform:scale(1);box-shadow:0 0 0 0 var(--green-glow);}
+    50%{transform:scale(1.05);box-shadow:0 0 0 12px transparent;}
+  }
+
+  .idle-text { color:var(--text-dim); font-size:13px; text-align:center; }
+
+  /* ── CONTROLS ── */
+  .controls {
+    padding:16px 20px;
+    display:flex;gap:10px;align-items:center;
+  }
+
+  .btn-capture {
+    flex:1; height:52px;
+    background: linear-gradient(135deg, var(--green), var(--green-dim));
+    border:none; border-radius:16px;
+    color:#050f05; font-family:'Syne',sans-serif;
+    font-weight:700; font-size:15px;
+    cursor:pointer; letter-spacing:0.3px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    transition: transform .15s, box-shadow .15s, opacity .15s;
+    box-shadow: 0 4px 20px rgba(61,220,110,0.25);
+    position:relative; overflow:hidden;
+  }
+  .btn-capture::after {
+    content:''; position:absolute;inset:0;
+    background:linear-gradient(135deg,rgba(255,255,255,0.15),transparent);
+  }
+  .btn-capture:active { transform:scale(0.97); box-shadow:none; }
+  .btn-capture:disabled { opacity:0.5; cursor:not-allowed; }
+
+  .btn-secondary {
+    width:52px;height:52px; flex-shrink:0;
+    background:var(--surface2);
+    border:1px solid var(--border);
+    border-radius:16px; color:var(--text-dim);
+    font-size:20px; cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:all .15s;
+  }
+  .btn-secondary:active { transform:scale(0.95); }
+  .btn-secondary.active { color:var(--green); border-color:rgba(61,220,110,0.3); background:var(--green-glow); }
+
+  /* ── RESULT CARD ── */
+  .result-card {
+    margin:16px 20px 0;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    overflow:hidden;
+    transform:translateY(20px); opacity:0;
+    transition: transform .4s cubic-bezier(.34,1.56,.64,1), opacity .4s ease;
+    display:none;
+  }
+  .result-card.visible {
+    display:block;
+    transform:translateY(0); opacity:1;
+  }
+
+  .result-header {
+    padding:16px 20px 12px;
+    display:flex;align-items:center;justify-content:space-between;
+    border-bottom:1px solid var(--border);
+  }
+  .result-label {
+    font-size:11px;font-weight:600;letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--text-dim);
+  }
+  .result-status {
+    font-size:11px;padding:3px 10px;border-radius:100px;
+    font-weight:500;
+  }
+  .result-status.ok { background:rgba(61,220,110,0.12);color:var(--green); }
+  .result-status.warn { background:rgba(255,165,0,0.12);color:orange; }
+
+  .result-body { padding:16px 20px; }
+
+  .result-category {
+    font-family:'Syne',sans-serif; font-weight:800;
+    font-size:28px; color:var(--text);
+    display:flex;align-items:center;gap:10px;
+    margin-bottom:4px;
+  }
+  .cat-icon {
+    width:40px;height:40px; border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:20px;
+    background:var(--green-glow); border:1px solid var(--border);
+  }
+
+  .result-confidence {
+    font-size:13px;color:var(--text-dim);margin-bottom:14px;
+  }
+
+  /* confidence bar */
+  .conf-bar-wrap {
+    height:4px; background:var(--surface2);
+    border-radius:4px; overflow:hidden; margin-bottom:16px;
+  }
+  .conf-bar {
+    height:100%; border-radius:4px;
+    background:linear-gradient(90deg,var(--green-dim),var(--green));
+    transition:width 1s cubic-bezier(.34,1.56,.64,1);
+    width:0%;
+  }
+
+  /* all classes breakdown */
+  .breakdown { display:flex;flex-direction:column;gap:6px; }
+  .breakdown-row {
+    display:flex;align-items:center;gap:8px;
+    font-size:12px;
+  }
+  .breakdown-name { width:90px;color:var(--text-dim);text-transform:capitalize; }
+  .breakdown-track {
+    flex:1;height:3px;border-radius:3px;
+    background:var(--surface2);overflow:hidden;
+  }
+  .breakdown-fill {
+    height:100%;border-radius:3px;
+    background:var(--border);
+    transition:width .8s ease;
+    width:0%;
+  }
+  .breakdown-fill.top { background:var(--green); }
+  .breakdown-pct { width:36px;text-align:right;color:var(--text-dim); }
+
+  /* ── LOADING OVERLAY ── */
+  .loading-overlay {
+    position:fixed;inset:0;z-index:100;
+    background:rgba(8,12,8,0.85);
+    backdrop-filter:blur(8px);
+    display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:20px;
+  }
+  .loading-overlay.active { display:flex; }
+
+  .spinner {
+    width:64px;height:64px;position:relative;
+  }
+  .spinner svg {
+    animation:spinRot 2s linear infinite;
+    width:100%;height:100%;
+  }
+  @keyframes spinRot { to{transform:rotate(360deg);} }
+  .spinner-text {
+    font-family:'Syne',sans-serif;font-weight:700;
+    font-size:16px;color:var(--green);
+    animation:textPulse 1.5s ease-in-out infinite;
+  }
+  .spinner-sub { font-size:12px;color:var(--text-dim); }
+  @keyframes textPulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+  /* ── TOAST ── */
+  .toast {
+    position:fixed;bottom:40px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:rgba(255,60,60,0.15);border:1px solid rgba(255,60,60,0.3);
+    color:#ff8080;padding:12px 20px;border-radius:100px;
+    font-size:13px;font-weight:500;white-space:nowrap;
+    opacity:0;transition:all .3s;pointer-events:none;z-index:200;
+    backdrop-filter:blur(8px);
+  }
+  .toast.show { opacity:1;transform:translateX(-50%) translateY(0); }
+
+  /* ── UNKNOWN ── */
+  .unknown-card {
+    margin:16px 20px 0;
+    background:rgba(255,140,0,0.05);
+    border:1px solid rgba(255,140,0,0.2);
+    border-radius:var(--radius);
+    padding:20px;
+    display:none;
+    transform:translateY(20px);opacity:0;
+    transition:all .4s cubic-bezier(.34,1.56,.64,1);
+  }
+  .unknown-card.visible { display:block;transform:translateY(0);opacity:1; }
+  .unknown-title {
+    font-family:'Syne',sans-serif;font-weight:700;font-size:16px;
+    color:orange;display:flex;align-items:center;gap:8px;margin-bottom:6px;
+  }
+  .unknown-sub { font-size:13px;color:var(--text-dim);line-height:1.5; }
+  .btn-retry {
+    margin-top:14px;width:100%;height:44px;
+    background:transparent;
+    border:1px solid rgba(255,140,0,0.3);
+    border-radius:12px;color:orange;
+    font-family:'Syne',sans-serif;font-weight:700;font-size:14px;
+    cursor:pointer;transition:all .15s;
+  }
+  .btn-retry:active{transform:scale(0.97);}
+
+  #fileInput { display:none; }
+
+  /* ── RIPPLE ── */
+  @keyframes ripple {
+    0%{transform:scale(0);opacity:1;}
+    100%{transform:scale(4);opacity:0;}
+  }
+</style>
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<!-- LOADING -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner">
+    <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="32" cy="32" r="28" stroke="rgba(61,220,110,0.15)" stroke-width="3"/>
+      <path d="M32 4 A28 28 0 0 1 60 32" stroke="#3ddc6e" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="32" cy="4" r="3" fill="#3ddc6e"/>
+    </svg>
+  </div>
+  <div class="spinner-text">Analyzing...</div>
+  <div class="spinner-sub">Sending to AI model</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">♻</div>
+      Renova
+    </div>
+    <div class="badge">AI SCAN</div>
+  </header>
+
+  <div class="hero">
+    <h1>Scan any<br><span>material</span></h1>
+    <p>Point your camera at an item and let AI identify it instantly.</p>
+  </div>
+
+  <div class="camera-card" id="cameraCard">
+    <div class="camera-viewport" id="viewport">
+      <video id="videoEl" autoplay playsinline muted></video>
+      <img id="previewImg" alt="preview">
+      <div class="brackets"><span></span></div>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="idle-state" id="idleState">
+        <div class="idle-icon">📷</div>
+        <div class="idle-text">Tap camera to start<br>or upload an image</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn-capture" id="btnCapture">
+        <span>📸</span> Open Camera
+      </button>
+      <button class="btn-secondary" id="btnUpload" title="Upload image">📁</button>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="result-card" id="resultCard">
+    <div class="result-header">
+      <div class="result-label">Detection Result</div>
+      <div class="result-status ok" id="resultStatus">Identified</div>
+    </div>
+    <div class="result-body">
+      <div class="result-category">
+        <div class="cat-icon" id="catIcon">♻</div>
+        <span id="catName">—</span>
+      </div>
+      <div class="result-confidence" id="confText">Confidence: —</div>
+      <div class="conf-bar-wrap"><div class="conf-bar" id="confBar"></div></div>
+      <div class="breakdown" id="breakdown"></div>
+    </div>
+  </div>
+
+  <!-- UNKNOWN -->
+  <div class="unknown-card" id="unknownCard">
+    <div class="unknown-title">⚠ Not Recognized</div>
+    <div class="unknown-sub">This item could not be identified as recyclable material. Make sure the item is clearly visible and try again.</div>
+    <button class="btn-retry" id="btnRetry">Try Again</button>
+  </div>
+
+</div>
+
+<input type="file" id="fileInput" accept="image/*" capture="environment">
+
+<script>
+const API = "https://osama3bdallah-renova-final.hf.space/predict";
+
+const CATEGORY_META = {
+  glass:   { icon:'🍶', label:'Glass' },
+  metal:   { icon:'🥫', label:'Metal' },
+  paper:   { icon:'📄', label:'Paper' },
+  plastic: { icon:'🧴', label:'Plastic' },
+  unknown: { icon:'❓', label:'Unknown' },
+};
+
+let stream = null;
+let cameraActive = false;
+
+const videoEl       = document.getElementById('videoEl');
+const previewImg    = document.getElementById('previewImg');
+const idleState     = document.getElementById('idleState');
+const btnCapture    = document.getElementById('btnCapture');
+const btnUpload     = document.getElementById('btnUpload');
+const btnRetry      = document.getElementById('btnRetry');
+const fileInput     = document.getElementById('fileInput');
+const loadingOverlay= document.getElementById('loadingOverlay');
+const resultCard    = document.getElementById('resultCard');
+const unknownCard   = document.getElementById('unknownCard');
+const cameraCard    = document.getElementById('cameraCard');
+const scanLine      = document.getElementById('scanLine');
+
+// ── CAMERA ──
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:'environment', width:{ideal:1280}, height:{ideal:720} },
+      audio:false
+    });
+    videoEl.srcObject = stream;
+    videoEl.classList.add('active');
+    previewImg.classList.remove('active');
+    idleState.classList.add('hidden');
+    cameraCard.classList.add('scanning');
+    cameraActive = true;
+    btnCapture.innerHTML = '<span>📸</span> Capture';
+    hideCards();
+  } catch(e) {
+    // fallback: file picker
+    fileInput.click();
+  }
+}
+
+function stopCamera() {
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  videoEl.classList.remove('active');
+  cameraActive = false;
+  cameraCard.classList.remove('scanning');
+}
+
+function captureFromCamera() {
+  const canvas = document.createElement('canvas');
+  canvas.width  = videoEl.videoWidth  || 640;
+  canvas.height = videoEl.videoHeight || 480;
+  canvas.getContext('2d').drawImage(videoEl,0,0);
+  canvas.toBlob(blob => {
+    showPreview(URL.createObjectURL(blob));
+    stopCamera();
+    sendToAPI(blob);
+  }, 'image/jpeg', 0.92);
+}
+
+// ── CAPTURE BUTTON ──
+btnCapture.addEventListener('click', () => {
+  if(cameraActive){
+    captureFromCamera();
+  } else {
+    startCamera();
+  }
+});
+
+// ── UPLOAD ──
+btnUpload.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  stopCamera();
+  showPreview(URL.createObjectURL(file));
+  sendToAPI(file);
+  fileInput.value='';
+});
+
+// ── RETRY ──
+btnRetry.addEventListener('click', reset);
+
+// ── PREVIEW ──
+function showPreview(url) {
+  previewImg.src = url;
+  previewImg.classList.add('active');
+  idleState.classList.add('hidden');
+  videoEl.classList.remove('active');
+  btnCapture.innerHTML = '<span>📸</span> Open Camera';
+}
+
+// ── SEND TO API ──
+async function sendToAPI(blob) {
+  hideCards();
+  loadingOverlay.classList.add('active');
+
+  const fd = new FormData();
+  fd.append('file', blob, 'scan.jpg');
+
+  try {
+    const res = await fetch(API, {
+      method:'POST',
+      body: fd,
+      signal: AbortSignal.timeout(60000)
+    });
+
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    loadingOverlay.classList.remove('active');
+    handleResult(data);
+
+  } catch(err) {
+    loadingOverlay.classList.remove('active');
+    let msg = "Connection error. Try again.";
+    if(err.name === 'TimeoutError') msg = "Server waking up. Please try again in 10s.";
+    showToast(msg);
+    reset();
+  }
+}
+
+// ── HANDLE RESULT ──
+function handleResult(data) {
+  const prediction = (data.prediction || '').toLowerCase();
+  const confidence = data.confidence || 0;
+  const allClasses = data.all_classes || {};
+
+  if(prediction === 'unknown' || !prediction) {
+    unknownCard.style.display = 'block';
+    requestAnimationFrame(()=>{ unknownCard.classList.add('visible'); });
+    return;
+  }
+
+  showResult(prediction, confidence, allClasses);
+}
+
+function showResult(prediction, confidence, allClasses) {
+  const meta = CATEGORY_META[prediction] || { icon:'♻', label: prediction };
+
+  document.getElementById('catIcon').textContent  = meta.icon;
+  document.getElementById('catName').textContent  = meta.label;
+  document.getElementById('confText').textContent = `Confidence: ${(confidence*100).toFixed(1)}%`;
+  document.getElementById('resultStatus').textContent = confidence > 0.7 ? 'Identified ✓' : 'Low Confidence';
+  document.getElementById('resultStatus').className   = 'result-status ' + (confidence > 0.7 ? 'ok' : 'warn');
+
+  resultCard.style.display = 'block';
+  requestAnimationFrame(() => {
+    resultCard.classList.add('visible');
+    // animate bar
+    setTimeout(()=>{ document.getElementById('confBar').style.width = (confidence*100)+'%'; }, 100);
+    // breakdown
+    buildBreakdown(allClasses, prediction);
+  });
+}
+
+function buildBreakdown(allClasses, top) {
+  const wrap = document.getElementById('breakdown');
+  wrap.innerHTML = '';
+  Object.entries(allClasses)
+    .sort((a,b)=>b[1]-a[1])
+    .forEach(([name, prob]) => {
+      const pct = (prob*100).toFixed(1);
+      const isTop = name === top;
+      const row = document.createElement('div');
+      row.className = 'breakdown-row';
+      row.innerHTML = `
+        <div class="breakdown-name">${CATEGORY_META[name]?.icon || '•'} ${name}</div>
+        <div class="breakdown-track"><div class="breakdown-fill${isTop?' top':''}" data-w="${pct}"></div></div>
+        <div class="breakdown-pct">${pct}%</div>`;
+      wrap.appendChild(row);
+    });
+  setTimeout(()=>{
+    wrap.querySelectorAll('.breakdown-fill').forEach(el=>{
+      el.style.width = el.dataset.w + '%';
+    });
+  }, 200);
+}
+
+// ── HELPERS ──
+function hideCards() {
+  resultCard.classList.remove('visible');
+  unknownCard.classList.remove('visible');
+  setTimeout(()=>{
+    if(!resultCard.classList.contains('visible')) resultCard.style.display='none';
+    if(!unknownCard.classList.contains('visible')) unknownCard.style.display='none';
+  }, 400);
+}
+
+function reset() {
+  hideCards();
+  previewImg.classList.remove('active');
+  idleState.classList.remove('hidden');
+  btnCapture.innerHTML = '<span>📸</span> Open Camera';
+  stopCamera();
+}
+
+function showToast(msg, duration=4000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), duration);
+}
+
+// ── PWA SERVICE WORKER ──
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
